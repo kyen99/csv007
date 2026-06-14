@@ -13,7 +13,7 @@ import type {
 export function skillSourceCandidates(): string[] {
 	return [
 		path.join(PATHS.RESOURCES_FOLDER, "app/skills/csv007"),
-		path.resolve(import.meta.dir, "../../../skills/csv007"),
+		path.resolve(import.meta.dir, "../../skills/csv007"),
 		path.resolve(process.cwd(), "skills/csv007"),
 	];
 }

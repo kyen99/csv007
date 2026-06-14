@@ -14,7 +14,30 @@ type SettingsPageProps = {
 	onBack: () => void;
 };
 
+type SettingsSection = "updates" | "agent-skills";
+
+const SECTIONS: { id: SettingsSection; label: string }[] = [
+	{ id: "updates", label: "Updates" },
+	{ id: "agent-skills", label: "Agent Skills" },
+];
+
+function sortAgentTargets(targets: AgentSkillTarget[]): AgentSkillTarget[] {
+	return [...targets].sort((a, b) => {
+		if (a.detected !== b.detected) {
+			return a.detected ? -1 : 1;
+		}
+		return a.label.localeCompare(b.label);
+	});
+}
+
+function defaultSelectedAgents(targets: AgentSkillTarget[]): Set<string> {
+	return new Set(
+		targets.filter((target) => target.detected).map((target) => target.id),
+	);
+}
+
 export function SettingsPage({ onBack }: SettingsPageProps) {
+	const [section, setSection] = useState<SettingsSection>("updates");
 	const [targets, setTargets] = useState<AgentSkillTarget[]>([]);
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -47,14 +70,8 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
 				return;
 			}
 
-			setTargets(targetsResult.data);
-			setSelected(
-				new Set(
-					targetsResult.data
-						.filter((target) => !target.installed)
-						.map((target) => target.id),
-				),
-			);
+			setTargets(sortAgentTargets(targetsResult.data));
+			setSelected(defaultSelectedAgents(targetsResult.data));
 		}
 
 		void load();
@@ -62,6 +79,11 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
 			cancelled = true;
 		};
 	}, []);
+
+	function selectSection(next: SettingsSection) {
+		setSection(next);
+		setMessage(null);
+	}
 
 	async function loadTargets() {
 		setLoading(true);
@@ -73,14 +95,8 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
 			return;
 		}
 
-		setTargets(result.data);
-		setSelected(
-			new Set(
-				result.data
-					.filter((target) => !target.installed)
-					.map((target) => target.id),
-			),
-		);
+		setTargets(sortAgentTargets(result.data));
+		setSelected(defaultSelectedAgents(result.data));
 	}
 
 	function toggleAgent(id: string) {
@@ -166,144 +182,165 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
 	}
 
 	return (
-		<div className="flex min-h-screen flex-col">
-			<div className="flex items-center justify-between border-b px-4 py-3">
-				<div>
-					<h1 className="text-lg font-semibold">Settings</h1>
-					<p className="text-sm text-muted-foreground">
-						App preferences and agent skill installation.
-					</p>
-				</div>
+		<div className="flex h-full flex-col">
+			<div className="flex shrink-0 items-center justify-between border-b px-4 py-3">
+				<h1 className="text-lg font-semibold">Settings</h1>
 				<Button variant="outline" onClick={onBack}>
 					Back
 				</Button>
 			</div>
 
-			<div className="flex-1 space-y-6 p-4">
-				<section className="space-y-3 rounded-md border p-4">
-					<div>
-						<h2 className="font-medium">Updates</h2>
-						<p className="text-sm text-muted-foreground">
-							Version {settings?.version ?? "…"}
-						</p>
-					</div>
-
-					<label className="flex items-start gap-3">
-						<input
-							type="checkbox"
-							className="mt-1"
-							checked={settings?.autoUpdate ?? true}
-							disabled={loading || !settings}
-							onChange={(event) =>
-								void handleAutoUpdateChange(event.target.checked)
-							}
-						/>
-						<span className="text-sm">
-							Automatically check for updates on launch
-						</span>
-					</label>
-
-					<div className="flex flex-wrap items-center gap-3">
-						<Button
-							variant="outline"
-							disabled={loading || checkingUpdates}
-							onClick={() => void handleCheckForUpdates()}
-						>
-							{checkingUpdates ? "Checking…" : "Check now"}
-						</Button>
-						{settings?.updateReady ? (
-							<Button
-								disabled={applyingUpdate}
-								onClick={() => void handleApplyUpdate()}
-							>
-								{applyingUpdate
-									? "Installing…"
-									: `Install ${settings.availableVersion ?? "update"}`}
-							</Button>
-						) : null}
-					</div>
-
-					{settings?.updateAvailable && !settings.updateReady ? (
-						<p className="text-sm text-muted-foreground">
-							Downloading update {settings.availableVersion}…
-						</p>
-					) : null}
-				</section>
-
-				<section className="space-y-4">
-					<div>
-						<h2 className="font-medium">Agent skill</h2>
-						<p className="text-sm text-muted-foreground">
-							Install the csv007 skill for your coding tools.
-						</p>
-					</div>
-
-					{loading ? (
-						<p className="text-sm text-muted-foreground">Loading agents…</p>
-					) : (
-						<ul className="space-y-2">
-							{targets.map((target) => (
-								<li
-									key={target.id}
-									className="flex items-start gap-3 rounded-md border px-3 py-2"
+			<div className="flex min-h-0 flex-1 overflow-hidden">
+				<nav className="w-48 shrink-0 overflow-y-auto border-r p-3">
+					<ul className="space-y-1">
+						{SECTIONS.map((item) => (
+							<li key={item.id}>
+								<button
+									type="button"
+									onClick={() => selectSection(item.id)}
+									className={`w-full rounded-md px-3 py-2 text-left text-sm ${
+										section === item.id
+											? "bg-muted font-medium"
+											: "text-muted-foreground hover:bg-muted/60"
+									}`}
 								>
-									<input
-										id={`agent-${target.id}`}
-										type="checkbox"
-										className="mt-1"
-										checked={selected.has(target.id)}
-										onChange={() => toggleAgent(target.id)}
-									/>
-									<label
-										htmlFor={`agent-${target.id}`}
-										className="flex-1 cursor-pointer"
+									{item.label}
+								</button>
+							</li>
+						))}
+					</ul>
+				</nav>
+
+				<div className="min-h-0 min-w-0 flex-1 overflow-y-scroll p-4">
+					{section === "updates" ? (
+						<section className="space-y-4">
+							<div>
+								<h2 className="font-medium">Updates</h2>
+								<p className="text-sm text-muted-foreground">
+									Version {settings?.version ?? "…"}
+								</p>
+							</div>
+
+							<label className="flex items-start gap-3">
+								<input
+									type="checkbox"
+									className="mt-1"
+									checked={settings?.autoUpdate ?? true}
+									disabled={loading || !settings}
+									onChange={(event) =>
+										void handleAutoUpdateChange(event.target.checked)
+									}
+								/>
+								<span className="text-sm">
+									Automatically check for updates on launch
+								</span>
+							</label>
+
+							<div className="flex flex-wrap items-center gap-3">
+								<Button
+									variant="outline"
+									disabled={loading || checkingUpdates}
+									onClick={() => void handleCheckForUpdates()}
+								>
+									{checkingUpdates ? "Checking…" : "Check now"}
+								</Button>
+								{settings?.updateReady ? (
+									<Button
+										disabled={applyingUpdate}
+										onClick={() => void handleApplyUpdate()}
 									>
-										<div className="font-medium">{target.label}</div>
-										<div className="text-xs text-muted-foreground">
-											{target.path}
-										</div>
-										<div className="mt-1 flex gap-2 text-xs">
-											{target.detected ? (
-												<span className="text-green-600">Detected</span>
-											) : (
-												<span className="text-muted-foreground">
-													Not detected
-												</span>
-											)}
-											{target.installed ? (
-												<span className="text-green-600">Installed</span>
-											) : (
-												<span className="text-muted-foreground">
-													Not installed
-												</span>
-											)}
-										</div>
-									</label>
-								</li>
-							))}
-						</ul>
-					)}
+										{applyingUpdate
+											? "Installing…"
+											: `Install ${settings.availableVersion ?? "update"}`}
+									</Button>
+								) : null}
+							</div>
 
-					<div className="flex items-center gap-3">
-						<Button
-							disabled={installing || loading}
-							onClick={() => void handleInstall()}
-						>
-							{installing ? "Installing…" : "Install skill"}
-						</Button>
-						<Button
-							variant="outline"
-							disabled={loading}
-							onClick={() => void loadTargets()}
-						>
-							Refresh
-						</Button>
-					</div>
-				</section>
+							{settings?.updateAvailable && !settings.updateReady ? (
+								<p className="text-sm text-muted-foreground">
+									Downloading update {settings.availableVersion}…
+								</p>
+							) : null}
+						</section>
+					) : null}
 
-				{message ? (
-					<p className="text-sm text-muted-foreground">{message}</p>
-				) : null}
+					{section === "agent-skills" ? (
+						<section className="space-y-4">
+							<div>
+								<h2 className="font-medium">Agent Skills</h2>
+								<p className="text-sm text-muted-foreground">
+									Install the csv007 skill for your coding tools.
+								</p>
+							</div>
+
+							{loading ? (
+								<p className="text-sm text-muted-foreground">Loading agents…</p>
+							) : (
+								<ul className="space-y-2">
+									{targets.map((target) => (
+										<li
+											key={target.id}
+											className="flex items-start gap-3 rounded-md border px-3 py-2"
+										>
+											<input
+												id={`agent-${target.id}`}
+												type="checkbox"
+												className="mt-1"
+												checked={selected.has(target.id)}
+												onChange={() => toggleAgent(target.id)}
+											/>
+											<label
+												htmlFor={`agent-${target.id}`}
+												className="flex-1 cursor-pointer"
+											>
+												<div className="font-medium">{target.label}</div>
+												<div className="text-xs text-muted-foreground">
+													{target.path}
+												</div>
+												<div className="mt-1 flex gap-2 text-xs">
+													{target.detected ? (
+														<span className="text-green-600">Detected</span>
+													) : (
+														<span className="text-muted-foreground">
+															Not detected
+														</span>
+													)}
+													{target.installed ? (
+														<span className="text-green-600">Installed</span>
+													) : (
+														<span className="text-muted-foreground">
+															Not installed
+														</span>
+													)}
+												</div>
+											</label>
+										</li>
+									))}
+								</ul>
+							)}
+
+							<div className="flex items-center gap-3">
+								<Button
+									disabled={installing || loading}
+									onClick={() => void handleInstall()}
+								>
+									{installing ? "Installing…" : "Install skills"}
+								</Button>
+								<Button
+									variant="outline"
+									disabled={loading}
+									onClick={() => void loadTargets()}
+								>
+									Refresh
+								</Button>
+							</div>
+						</section>
+					) : null}
+
+					{message ? (
+						<p className="mt-4 text-sm text-muted-foreground">{message}</p>
+					) : null}
+				</div>
 			</div>
 		</div>
 	);

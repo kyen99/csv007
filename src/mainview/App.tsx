@@ -70,7 +70,11 @@ export default function App() {
 	}
 
 	if (view === "settings") {
-		return <SettingsPage onBack={() => setView("csv")} />;
+		return (
+			<div className="h-full">
+				<SettingsPage onBack={() => setView("csv")} />
+			</div>
+		);
 	}
 
 	if (!document) {
