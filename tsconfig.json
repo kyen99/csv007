@@ -1,0 +1,29 @@
+{
+	"compilerOptions": {
+		"lib": ["ESNext", "DOM"],
+		"target": "ESNext",
+		"module": "ESNext",
+		"moduleDetection": "force",
+		"jsx": "react-jsx",
+		"allowJs": true,
+		"moduleResolution": "bundler",
+		"allowImportingTsExtensions": true,
+		"verbatimModuleSyntax": true,
+		"noEmit": true,
+		"strict": true,
+		"skipLibCheck": true,
+		"noFallthroughCasesInSwitch": true,
+		"noUnusedLocals": true,
+		"noUnusedParameters": true,
+		"noPropertyAccessFromIndexSignature": true,
+		"baseUrl": ".",
+		"paths": {
+			"@/*": ["src/mainview/*"],
+			"@shared/*": ["src/shared/*"],
+			"@shared/rpc": ["src/shared/rpc.ts"],
+			"@shared/types": ["src/shared/types.ts"]
+		}
+	},
+	"include": ["src/**/*", "vite.config.ts"],
+	"exclude": ["node_modules", "dist", "build", "../../package/dist"]
+}
