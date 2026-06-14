@@ -1,17 +1,17 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import Electrobun, {
 	BrowserView,
 	BrowserWindow,
 	Updater,
 	Utils,
 } from "electrobun/bun";
-
 import {
 	type CsvDocument,
 	CsvParseError,
 	clearApp,
 	loadCsvFile,
 	registerApp,
-	saveCsvFile,
 	setCell,
 } from "../core";
 import { clearSessionsForPid } from "../core/sessions";
@@ -23,11 +23,30 @@ import {
 	startAttachServer,
 	unregisterOpenDocument,
 } from "./attach-server";
-import { setupApplicationMenu, showError, teardownApplicationMenu } from "./menu";
+import {
+	docSnapshot,
+	promptSaveAsPath,
+	promptUnsavedChanges,
+	saveDocument,
+} from "./document";
+
+import {
+	setupApplicationMenu,
+	showError,
+	teardownApplicationMenu,
+} from "./menu";
 import {
 	getAgentSkillTargets,
 	installSelectedAgentSkills,
 } from "./skill-install";
+import {
+	applyReadyUpdate,
+	checkForUpdatesNow,
+	getAppSettings,
+	maybeCheckForUpdates,
+	setAutoUpdateEnabled,
+	shouldApplyUpdateOnQuit,
+} from "./updates";
 
 const DEV_SERVER_PORT = 5173;
 const DEV_SERVER_URL = `http://localhost:${DEV_SERVER_PORT}`;
@@ -75,15 +94,6 @@ async function setOpenDocument(doc: CsvDocument | null): Promise<void> {
 	}
 }
 
-function docSnapshot(doc: CsvDocument): LoadedCsv {
-	return {
-		file: doc.filePath,
-		columns: doc.columns,
-		rowCount: doc.rows.length,
-		rows: doc.rows,
-	};
-}
-
 function getWebviewRpc() {
 	return mainWindow?.webview.rpc as
 		| {
@@ -91,6 +101,7 @@ function getWebviewRpc() {
 					documentUpdated: (data: LoadedCsv) => void;
 					documentOpened: (data: LoadedCsv) => void;
 					documentClosed: (data: Record<string, never>) => void;
+					openSettings: (data: Record<string, never>) => void;
 				};
 		  }
 		| undefined;
@@ -120,6 +131,92 @@ function notifyGuiDocumentUpdated(doc: LoadedCsv) {
 	getWebviewRpc()?.send.documentUpdated(doc);
 }
 
+async function saveCurrentDocument(): Promise<boolean> {
+	if (!currentDoc) {
+		return true;
+	}
+
+	const saved = await saveDocument(currentDoc);
+	if (!saved) {
+		await showError("Failed to save file");
+		return false;
+	}
+
+	notifyGuiDocumentUpdated(docSnapshot(currentDoc));
+	return true;
+}
+
+async function saveAsCurrentDocument(): Promise<boolean> {
+	if (!currentDoc) {
+		return true;
+	}
+
+	const newPath = await promptSaveAsPath(currentDoc.filePath);
+	if (!newPath) {
+		return false;
+	}
+
+	const oldPath = currentDoc.filePath;
+	currentDoc.filePath = path.resolve(newPath);
+
+	const saved = await saveDocument(currentDoc);
+	if (!saved) {
+		currentDoc.filePath = oldPath;
+		await showError("Failed to save file");
+		return false;
+	}
+
+	if (openFilePath) {
+		await unregisterOpenDocument(openFilePath);
+	}
+	openFilePath = currentDoc.filePath;
+	await registerOpenDocument(currentDoc.filePath);
+	notifyGuiDocumentOpened(docSnapshot(currentDoc));
+	return true;
+}
+
+async function closeCurrentDocument(): Promise<boolean> {
+	if (!currentDoc) {
+		return true;
+	}
+
+	const action = await promptUnsavedChanges(currentDoc);
+	if (action === "cancel") {
+		return false;
+	}
+	if (action === "save") {
+		const saved = await saveCurrentDocument();
+		if (!saved) {
+			return false;
+		}
+	}
+
+	await setOpenDocument(null);
+	notifyGuiDocumentClosed();
+	return true;
+}
+
+async function tryQuit(): Promise<void> {
+	if (currentDoc) {
+		const action = await promptUnsavedChanges(currentDoc);
+		if (action === "cancel") {
+			return;
+		}
+		if (action === "save") {
+			const saved = await saveCurrentDocument();
+			if (!saved) {
+				return;
+			}
+		}
+		await setOpenDocument(null);
+	}
+
+	teardownApplicationMenu();
+	await clearSessionsForPid(process.pid);
+	await clearApp();
+	Utils.quit();
+}
+
 async function openCsvFromDialog(): Promise<void> {
 	const paths = await Utils.openFileDialog({
 		allowedFileTypes: "csv",
@@ -145,8 +242,18 @@ async function openCsvFromDialog(): Promise<void> {
 }
 
 async function closeCsvFromMenu(): Promise<void> {
-	await setOpenDocument(null);
-	notifyGuiDocumentClosed();
+	await closeCurrentDocument();
+}
+
+function pathFromOpenUrl(url: string): string | null {
+	if (!url.startsWith("file://")) {
+		return null;
+	}
+	try {
+		return fileURLToPath(url);
+	} catch {
+		return null;
+	}
 }
 
 async function openFileByPath(filePath: string): Promise<RpcResult<LoadedCsv>> {
@@ -180,6 +287,17 @@ async function getMainViewUrl(): Promise<string> {
 	return "views://mainview/index.html";
 }
 
+Electrobun.events.on("open-url", async (e) => {
+	const filePath = pathFromOpenUrl(e.data.url);
+	if (!filePath) {
+		return;
+	}
+	const result = await openFileByPath(filePath);
+	if (!result.ok) {
+		await showError(result.error.message);
+	}
+});
+
 const attachPort = startAttachServer();
 
 configureAttachServer({
@@ -212,12 +330,7 @@ const rpc = BrowserView.defineRPC<CsvRpcType>({
 					await setOpenDocument(doc);
 					return {
 						ok: true,
-						data: {
-							file: doc.filePath,
-							columns: doc.columns,
-							rowCount: doc.rows.length,
-							rows: doc.rows,
-						},
+						data: docSnapshot(doc),
 					};
 				} catch (error) {
 					return mapCoreError(error);
@@ -230,7 +343,9 @@ const rpc = BrowserView.defineRPC<CsvRpcType>({
 
 				try {
 					const { previous } = setCell(currentDoc, row, column, value);
-					await saveCsvFile(currentDoc);
+					currentDoc.dirty = true;
+					const snapshot = docSnapshot(currentDoc);
+					notifyGuiDocumentUpdated(snapshot);
 					return {
 						ok: true,
 						data: {
@@ -239,14 +354,46 @@ const rpc = BrowserView.defineRPC<CsvRpcType>({
 							column,
 							previous,
 							current: value,
+							dirty: true,
 						},
 					};
 				} catch (error) {
 					return mapCoreError(error);
 				}
 			},
+			saveFile: async () => {
+				if (!currentDoc) {
+					return rpcError("NO_FILE_OPEN", "No CSV file is open");
+				}
+
+				if (!currentDoc.dirty) {
+					return {
+						ok: true,
+						data: {
+							file: currentDoc.filePath,
+							dirty: false,
+						},
+					};
+				}
+
+				const saved = await saveCurrentDocument();
+				if (!saved) {
+					return rpcError("SAVE_FAILED", "Failed to save file");
+				}
+
+				return {
+					ok: true,
+					data: {
+						file: currentDoc.filePath,
+						dirty: false,
+					},
+				};
+			},
 			closeFile: async () => {
-				await setOpenDocument(null);
+				const closed = await closeCurrentDocument();
+				if (!closed) {
+					return rpcError("CLOSE_CANCELLED", "Close cancelled");
+				}
 				return { ok: true, data: {} };
 			},
 			getOpenDocument: async () => {
@@ -286,6 +433,55 @@ const rpc = BrowserView.defineRPC<CsvRpcType>({
 					);
 				}
 			},
+			getAppSettings: async () => {
+				try {
+					return { ok: true, data: await getAppSettings() };
+				} catch (error) {
+					return rpcError(
+						"SETTINGS_FAILED",
+						error instanceof Error ? error.message : "Failed to load settings",
+					);
+				}
+			},
+			setAutoUpdate: async ({ enabled }) => {
+				try {
+					return { ok: true, data: await setAutoUpdateEnabled(enabled) };
+				} catch (error) {
+					return rpcError(
+						"SETTINGS_FAILED",
+						error instanceof Error ? error.message : "Failed to save settings",
+					);
+				}
+			},
+			checkForUpdates: async () => {
+				try {
+					return { ok: true, data: await checkForUpdatesNow() };
+				} catch (error) {
+					return rpcError(
+						"UPDATE_FAILED",
+						error instanceof Error
+							? error.message
+							: "Failed to check for updates",
+					);
+				}
+			},
+			applyUpdate: async () => {
+				try {
+					if (!Updater.updateInfo()?.updateReady) {
+						return rpcError(
+							"UPDATE_NOT_READY",
+							"No update is ready to install",
+						);
+					}
+					await applyReadyUpdate();
+					return { ok: true, data: {} };
+				} catch (error) {
+					return rpcError(
+						"UPDATE_FAILED",
+						error instanceof Error ? error.message : "Failed to apply update",
+					);
+				}
+			},
 		},
 	},
 });
@@ -306,6 +502,7 @@ mainWindow = new BrowserWindow({
 
 flushPendingGuiDocument();
 await registerApp({ port: attachPort, pid: process.pid });
+void maybeCheckForUpdates();
 
 function notifyGuiOpenSettings() {
 	getWebviewRpc()?.send.openSettings({});
@@ -313,15 +510,25 @@ function notifyGuiOpenSettings() {
 
 setupApplicationMenu({
 	onOpen: openCsvFromDialog,
+	onSave: saveCurrentDocument,
+	onSaveAs: saveAsCurrentDocument,
 	onClose: closeCsvFromMenu,
+	onQuit: tryQuit,
 	onSettings: () => {
 		notifyGuiOpenSettings();
 	},
 });
 
 Electrobun.events.on("before-quit", async () => {
+	if (await shouldApplyUpdateOnQuit()) {
+		teardownApplicationMenu();
+		await clearSessionsForPid(process.pid);
+		await clearApp();
+		await applyReadyUpdate();
+		return;
+	}
+
 	teardownApplicationMenu();
-	await setOpenDocument(null);
 	await clearSessionsForPid(process.pid);
 	await clearApp();
 });

@@ -26,7 +26,11 @@ const AGENT_SKILL_TARGETS: { id: string; label: string; dir: string }[] = [
 	{ id: "devin", label: "Devin", dir: ".config/devin/skills" },
 	{ id: "goose", label: "Goose", dir: ".config/goose/skills" },
 	{ id: "gemini", label: "Gemini CLI", dir: ".gemini/skills" },
-	{ id: "antigravity", label: "Antigravity", dir: ".gemini/antigravity/skills" },
+	{
+		id: "antigravity",
+		label: "Antigravity",
+		dir: ".gemini/antigravity/skills",
+	},
 	{ id: "openhands", label: "OpenHands", dir: ".openhands/skills" },
 	{ id: "factory", label: "Factory / Droid", dir: ".factory/skills" },
 	{ id: "kiro", label: "Kiro", dir: ".kiro/skills" },
@@ -50,7 +54,10 @@ async function pathExists(target: string): Promise<boolean> {
 	}
 }
 
-async function agentDetected(home: string, skillsDir: string): Promise<boolean> {
+async function agentDetected(
+	home: string,
+	skillsDir: string,
+): Promise<boolean> {
 	const agentRoot = path.dirname(skillsDir);
 	return pathExists(path.join(home, agentRoot));
 }

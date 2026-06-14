@@ -9,7 +9,8 @@ export type ErrorCode =
 	| "NO_FILE_OPEN"
 	| "APP_NOT_FOUND"
 	| "SPAWN_FAILED"
-	| "OPEN_FAILED";
+	| "OPEN_FAILED"
+	| "ATTACH_FAILED";
 
 export function printSuccess(data: unknown): void {
 	console.log(JSON.stringify({ ok: true, data }, null, 2));

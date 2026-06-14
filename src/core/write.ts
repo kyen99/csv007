@@ -30,6 +30,7 @@ export async function saveCsvFile(doc: CsvDocument): Promise<void> {
 			);
 
 	await Bun.write(doc.filePath, csv);
+	doc.dirty = false;
 }
 
 export function addRow(

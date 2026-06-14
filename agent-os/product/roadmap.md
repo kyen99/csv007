@@ -18,8 +18,10 @@
 - Headless mode: `--file path.csv` operates on disk directly
 - Attach mode: same flags route to the GUI session when that file is open (lookup by absolute file path)
 - Row 1 treated as column headers by default (`--no-header` for raw indices)
-- Last write wins on conflicts; mutating responses include the previous value
-- Immediate write-through to disk on every mutation
+- Last write wins; mutating responses include the previous value
+- Headless CLI: mutations write to disk immediately
+- GUI open: mutations update the edit buffer; explicit save required (⌘S or `save` CLI)
+- Prompt on close/quit when the edit buffer is dirty
 
 ### Architecture (MVP)
 - `src/core/` — CSV engine via Papa Parse, shared by CLI and GUI

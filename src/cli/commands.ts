@@ -68,10 +68,20 @@ export function isMutationCommand(command: string): boolean {
 	return MUTATION_COMMANDS.has(command);
 }
 
+export function isBufferUpdateCommand(command: string): boolean {
+	return MUTATION_COMMANDS.has(command) || command === "save";
+}
+
+export type RunCommandOptions = {
+	persist?: boolean;
+};
+
 export async function runCommand(
 	args: ParsedArgs,
 	existingDoc?: CsvDocument,
+	options: RunCommandOptions = {},
 ): Promise<RpcResult<unknown>> {
+	const persist = options.persist ?? !existingDoc;
 	const { command, file, header, limit, offset, row, column, value, values } =
 		args;
 
@@ -133,7 +143,11 @@ export async function runCommand(
 				);
 			}
 			const { previous } = setCell(doc, row, column, value);
-			await saveCsvFile(doc);
+			if (persist) {
+				await saveCsvFile(doc);
+			} else {
+				doc.dirty = true;
+			}
 			return {
 				ok: true,
 				data: {
@@ -142,6 +156,7 @@ export async function runCommand(
 					column,
 					previous,
 					current: value,
+					dirty: doc.dirty,
 				},
 			};
 		}
@@ -162,13 +177,18 @@ export async function runCommand(
 			}
 
 			const added = addRow(doc, parsedValues);
-			await saveCsvFile(doc);
+			if (persist) {
+				await saveCsvFile(doc);
+			} else {
+				doc.dirty = true;
+			}
 			return {
 				ok: true,
 				data: {
 					file: doc.filePath,
 					row: added.row,
 					values: doc.rows[added.row] ?? parsedValues,
+					dirty: doc.dirty,
 				},
 			};
 		}
@@ -178,13 +198,35 @@ export async function runCommand(
 				return rpcError("INVALID_ARGS", "delete-row requires --row");
 			}
 			const { deleted } = deleteRow(doc, row);
-			await saveCsvFile(doc);
+			if (persist) {
+				await saveCsvFile(doc);
+			} else {
+				doc.dirty = true;
+			}
 			return {
 				ok: true,
 				data: {
 					file: doc.filePath,
 					row,
 					deleted,
+					dirty: doc.dirty,
+				},
+			};
+		}
+
+		if (command === "save") {
+			if (!existingDoc) {
+				return rpcError(
+					"NO_FILE_OPEN",
+					"save requires the file to be open in the GUI",
+				);
+			}
+			await saveCsvFile(doc);
+			return {
+				ok: true,
+				data: {
+					file: doc.filePath,
+					dirty: false,
 				},
 			};
 		}

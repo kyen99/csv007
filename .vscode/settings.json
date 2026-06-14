@@ -4,5 +4,7 @@
 	},
 	"editor.codeActionsOnSave": {
 		"source.organizeImports.biome": "explicit"
-	}
+	},
+	"biome.lsp.watcher.kind": "polling",
+	"biome.lsp.watcher.pollingInterval": 5000
 }

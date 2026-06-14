@@ -1,8 +1,8 @@
 import { type ParsedArgs, parseArgs } from "../cli/args";
-import { isMutationCommand, runCommand } from "../cli/commands";
+import { isBufferUpdateCommand, runCommand } from "../cli/commands";
 import type { CsvDocument } from "../core";
 import { registerSession, unregisterSession } from "../core/sessions";
-import type { LoadedCsv, RpcResult } from "../shared/types";
+import type { LoadedCsv, OpenFileStatus, RpcResult } from "../shared/types";
 
 type NotifyDocumentUpdated = (doc: LoadedCsv) => void;
 type OpenFileByPath = (filePath: string) => Promise<RpcResult<LoadedCsv>>;
@@ -28,6 +28,16 @@ function docSnapshot(doc: CsvDocument): LoadedCsv {
 		columns: doc.columns,
 		rowCount: doc.rows.length,
 		rows: doc.rows,
+		dirty: doc.dirty,
+	};
+}
+
+function docStatus(doc: CsvDocument): OpenFileStatus {
+	return {
+		file: doc.filePath,
+		dirty: doc.dirty,
+		rowCount: doc.rows.length,
+		columns: doc.columns,
 	};
 }
 
@@ -113,7 +123,26 @@ export function startAttachServer(): number {
 			}
 
 			const args = parseRequestBody(payload);
-			if (!args?.command || !args.file) {
+			if (!args?.command) {
+				const body: RpcResult<never> = {
+					ok: false,
+					error: { code: "INVALID_ARGS", message: "Invalid attach request" },
+				};
+				return Response.json(body);
+			}
+
+			if (args.command === "status") {
+				const currentDoc = getCurrentDoc?.() ?? null;
+				const body: RpcResult<{ openFile: OpenFileStatus | null }> = {
+					ok: true,
+					data: {
+						openFile: currentDoc ? docStatus(currentDoc) : null,
+					},
+				};
+				return Response.json(body);
+			}
+
+			if (!args.file) {
 				const body: RpcResult<never> = {
 					ok: false,
 					error: { code: "INVALID_ARGS", message: "Invalid attach request" },
@@ -155,11 +184,11 @@ export function startAttachServer(): number {
 				return Response.json(body);
 			}
 
-			const result = await runCommand(args, currentDoc);
+			const result = await runCommand(args, currentDoc, { persist: false });
 
 			if (
 				result.ok &&
-				isMutationCommand(args.command) &&
+				isBufferUpdateCommand(args.command) &&
 				notifyDocumentUpdated
 			) {
 				notifyDocumentUpdated(docSnapshot(currentDoc));

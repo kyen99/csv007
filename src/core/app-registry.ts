@@ -11,6 +11,7 @@ const CONFIG_FILE = path.join(CSV007_DIR, "config.json");
 
 export type Csv007Config = {
 	appPath?: string;
+	autoUpdate?: boolean;
 };
 
 function isPidAlive(pid: number): boolean {
@@ -66,10 +67,19 @@ export async function waitForApp(timeoutMs: number): Promise<AppEntry | null> {
 export async function readConfig(): Promise<Csv007Config> {
 	try {
 		const text = await readFile(CONFIG_FILE, "utf8");
-		return JSON.parse(text) as Csv007Config;
+		return { autoUpdate: true, ...(JSON.parse(text) as Csv007Config) };
 	} catch {
-		return {};
+		return { autoUpdate: true };
 	}
+}
+
+export async function writeConfig(
+	patch: Partial<Csv007Config>,
+): Promise<Csv007Config> {
+	const next = { ...(await readConfig()), ...patch };
+	await mkdir(CSV007_DIR, { recursive: true });
+	await writeFile(CONFIG_FILE, `${JSON.stringify(next, null, 2)}\n`);
+	return next;
 }
 
 export async function resolveDefaultAppPath(): Promise<string | null> {

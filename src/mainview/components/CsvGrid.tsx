@@ -13,9 +13,11 @@ import { cn } from "@/lib/utils";
 
 type CsvGridProps = {
 	file: string;
+	dirty: boolean;
 	columns: string[];
 	rows: Record<string, string>[];
 	onRowsChange: (rows: Record<string, string>[]) => void;
+	onDirtyChange?: (dirty: boolean) => void;
 };
 
 type ActiveCell = {
@@ -23,7 +25,14 @@ type ActiveCell = {
 	column: string;
 };
 
-export function CsvGrid({ file, columns, rows, onRowsChange }: CsvGridProps) {
+export function CsvGrid({
+	file,
+	dirty,
+	columns,
+	rows,
+	onRowsChange,
+	onDirtyChange,
+}: CsvGridProps) {
 	const [activeCell, setActiveCell] = useState<ActiveCell | null>(null);
 	const [draftValue, setDraftValue] = useState("");
 	const inputRef = useRef<HTMLInputElement>(null);
@@ -55,12 +64,14 @@ export function CsvGrid({ file, columns, rows, onRowsChange }: CsvGridProps) {
 			index === row ? { ...entry, [column]: draftValue } : entry,
 		);
 		onRowsChange(nextRows);
+		onDirtyChange?.(true);
 		setActiveCell(null);
 	}
 
 	return (
 		<div className="flex h-screen flex-col overflow-hidden">
 			<div className="border-b px-4 py-2 text-sm text-muted-foreground truncate">
+				{dirty ? "• " : ""}
 				{file}
 			</div>
 			<div className="min-h-0 flex-1 overflow-auto p-4">

@@ -19,6 +19,7 @@
 			"preset": "recommended",
 			"suspicious": {
 				"noUnknownAtRules": {
+					"level": "error",
 					"options": {
 						"ignore": ["tailwind"]
 					}

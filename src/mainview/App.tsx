@@ -80,11 +80,17 @@ export default function App() {
 	return (
 		<CsvGrid
 			file={document.file}
+			dirty={document.dirty}
 			columns={document.columns}
 			rows={document.rows}
 			onRowsChange={(rows) =>
 				setDocument((current: LoadedCsv | null) =>
 					current ? { ...current, rows } : current,
+				)
+			}
+			onDirtyChange={(dirty) =>
+				setDocument((current: LoadedCsv | null) =>
+					current ? { ...current, dirty } : current,
 				)
 			}
 		/>

@@ -5,15 +5,23 @@ import Electrobun, {
 } from "electrobun/bun";
 
 const MENU_OPEN = "open-file";
+const MENU_SAVE = "save-file";
+const MENU_SAVE_AS = "save-file-as";
 const MENU_CLOSE = "close-file";
 const MENU_SETTINGS = "open-settings";
+const MENU_QUIT = "quit-app";
+const SHORTCUT_SAVE = "Command+S";
+const SHORTCUT_SAVE_AS = "Command+Shift+S";
 const SHORTCUT_CLOSE = "Command+W";
 const SHORTCUT_QUIT = "Command+Q";
 const SHORTCUT_SETTINGS = "Command+,";
 
 export function setupApplicationMenu(handlers: {
 	onOpen: () => Promise<void>;
+	onSave: () => Promise<boolean>;
+	onSaveAs: () => Promise<boolean>;
 	onClose: () => Promise<void>;
+	onQuit: () => Promise<void>;
 	onSettings: () => void;
 }) {
 	ApplicationMenu.setApplicationMenu([
@@ -32,7 +40,11 @@ export function setupApplicationMenu(handlers: {
 					accelerator: SHORTCUT_SETTINGS,
 				},
 				{ type: "divider" },
-				{ role: "quit", accelerator: SHORTCUT_QUIT },
+				{
+					label: "Quit csv007",
+					action: MENU_QUIT,
+					accelerator: SHORTCUT_QUIT,
+				},
 			],
 		},
 		{
@@ -42,6 +54,16 @@ export function setupApplicationMenu(handlers: {
 					label: "Open…",
 					action: MENU_OPEN,
 					accelerator: "Command+O",
+				},
+				{
+					label: "Save",
+					action: MENU_SAVE,
+					accelerator: SHORTCUT_SAVE,
+				},
+				{
+					label: "Save As…",
+					action: MENU_SAVE_AS,
+					accelerator: SHORTCUT_SAVE_AS,
 				},
 				{
 					label: "Close",
@@ -69,15 +91,29 @@ export function setupApplicationMenu(handlers: {
 		if (action === MENU_OPEN) {
 			void handlers.onOpen();
 		}
+		if (action === MENU_SAVE) {
+			void handlers.onSave();
+		}
+		if (action === MENU_SAVE_AS) {
+			void handlers.onSaveAs();
+		}
 		if (action === MENU_CLOSE) {
 			void handlers.onClose();
 		}
 		if (action === MENU_SETTINGS) {
 			handlers.onSettings();
 		}
+		if (action === MENU_QUIT) {
+			void handlers.onQuit();
+		}
 	});
 
-	// Webview focus can swallow menu accelerators — register globals too.
+	GlobalShortcut.register(SHORTCUT_SAVE, () => {
+		void handlers.onSave();
+	});
+	GlobalShortcut.register(SHORTCUT_SAVE_AS, () => {
+		void handlers.onSaveAs();
+	});
 	GlobalShortcut.register(SHORTCUT_CLOSE, () => {
 		void handlers.onClose();
 	});
@@ -85,7 +121,7 @@ export function setupApplicationMenu(handlers: {
 		handlers.onSettings();
 	});
 	GlobalShortcut.register(SHORTCUT_QUIT, () => {
-		Utils.quit();
+		void handlers.onQuit();
 	});
 }
 

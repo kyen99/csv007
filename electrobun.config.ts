@@ -4,7 +4,14 @@ export default {
 	app: {
 		name: "csv007",
 		identifier: "dev.csv007.app",
-		version: "0.0.1",
+		version: "1.0.0",
+		fileAssociations: [
+			{
+				ext: ["csv"],
+				name: "CSV Document",
+				role: "Editor",
+			},
+		],
 	},
 	build: {
 		copy: {
@@ -15,6 +22,7 @@ export default {
 		watchIgnore: ["dist/**"],
 		mac: {
 			bundleCEF: false,
+			icons: "icon.iconset",
 		},
 		linux: {
 			bundleCEF: false,
@@ -22,5 +30,8 @@ export default {
 		win: {
 			bundleCEF: false,
 		},
+	},
+	release: {
+		baseUrl: "https://github.com/kyen99/csv007/releases/latest/download",
 	},
 } satisfies ElectrobunConfig;

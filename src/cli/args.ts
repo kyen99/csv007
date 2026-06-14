@@ -11,7 +11,7 @@ export type ParsedArgs = {
 };
 
 const USAGE =
-	"Usage: csv007 <command> --file <path> [flags]\nCommands: schema, rows, get, set, add-row, delete-row, open";
+	"Usage: csv007 <command> [--file <path>] [flags]\nCommands: status, schema, rows, get, set, add-row, delete-row, save, open";
 
 export function parseArgs(argv: string[]): ParsedArgs {
 	let command: string | null = null;
@@ -93,7 +93,7 @@ export function validateArgs(args: ParsedArgs): string | null {
 		return `Missing command. ${USAGE}`;
 	}
 
-	if (!args.file) {
+	if (!args.file && args.command !== "status") {
 		return "Missing required flag: --file";
 	}
 
@@ -114,9 +114,11 @@ export function validateArgs(args: ParsedArgs): string | null {
 
 function validateCommandArgs(command: string, args: ParsedArgs): string | null {
 	switch (command) {
+		case "status":
 		case "schema":
 		case "rows":
 		case "open":
+		case "save":
 			return null;
 		case "get":
 			if (args.row === undefined) return "get requires --row";

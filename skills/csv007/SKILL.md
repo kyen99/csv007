@@ -18,13 +18,14 @@ The user wants CSV data visible in csv007, or asks you to create/edit a CSV for 
    bun run cli -- open --file /absolute/path/to/file.csv
    ```
 3. Human reviews in the spreadsheet grid.
-4. **Revise** via CLI — commands auto-attach when that file is open in the app.
+4. **Revise** via CLI — when the file is open, changes go to the edit buffer; run **`save`** to persist.
 
 ## CLI commands
 
 Run from the csv007 repo root. All stdout is JSON.
 
 ```bash
+bun run cli -- status
 bun run cli -- open --file /path/to/file.csv
 bun run cli -- schema --file /path/to/file.csv
 bun run cli -- rows --file /path/to/file.csv --limit 10 --offset 0
@@ -32,6 +33,7 @@ bun run cli -- get --file /path/to/file.csv --row 0 --column colname
 bun run cli -- set --file /path/to/file.csv --row 0 --column colname --value "new"
 bun run cli -- add-row --file /path/to/file.csv --values '{"col":"val"}'
 bun run cli -- delete-row --file /path/to/file.csv --row 0
+bun run cli -- save --file /path/to/file.csv
 ```
 
 Response shape: `{ "ok": true, "data": ... }` or `{ "ok": false, "error": { "code", "message" } }`.
@@ -41,9 +43,11 @@ Response shape: `{ "ok": true, "data": ... }` or `{ "ok": false, "error": { "cod
 - Use **absolute file paths** for `--file` (attach matches resolved paths).
 - Rows are **0-based** (`--row 0` = first data row below headers).
 - Row 1 is column headers by default; pass `--no-header` for raw indices.
-- Mutations **write through to disk** immediately; `set` returns `previous`.
+- Mutations update the **edit buffer** when the file is open in the GUI; run **`save`** to write to disk.
+- When the file is **not** open in the GUI, mutations write directly to disk.
 - If the app is not running, `open` launches `csv007.app` (build first: `bun run build`).
 - When the file is open in the GUI, other commands attach via `~/.csv007/sessions.json` — no extra flag.
+- Run **`status`** (no `--file`) to see whether the app is running and which CSV is open.
 
 ## App location
 

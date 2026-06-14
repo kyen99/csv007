@@ -18,7 +18,7 @@ Humans get a familiar spreadsheet grid. Agents get a structured CLI with JSON ou
 | Attach routing | By absolute file path |
 | Headers | Row 1 is column names by default (`--no-header` for raw indices) |
 | Conflicts | Last write wins; mutating responses include the previous value |
-| Persistence | Immediate write-through to disk on every mutation |
+| Persistence | Headless: immediate write-through. GUI open: edit buffer until **Save** (⌘S) or `save` CLI |
 
 ## Architecture
 
@@ -45,12 +45,16 @@ src/
 - Spreadsheet grid with header row
 - Click/keyboard cell editing
 
-**CLI commands** (JSON out, write-through)
+**CLI commands** (JSON out)
 - `schema` — column names
 - `rows --limit --offset` — read data
 - `get --column --row` — single cell
 - `set --column --row --value` — single cell
 - `add-row`, `delete-row`
+- `save` — write edit buffer to disk (when file is open in GUI)
+- `status` — whether the app is running and which file is open (no `--file`)
+
+Headless mode writes mutations directly to disk. When the file is open in the app, mutations update the in-memory buffer; use **Save** (⌘S) or `save` to persist.
 
 Both modes use `--file path.csv`. When that file is open in the app, CLI commands attach automatically via `~/.csv007/sessions.json`.
 
@@ -59,6 +63,7 @@ Both modes use `--file path.csv`. When that file is open in the app, CLI command
 ## CLI
 
 ```bash
+bun run cli -- status
 bun run cli -- open --file ./output.csv
 bun run cli -- schema --file fixtures/sample.csv
 bun run cli -- rows --file fixtures/sample.csv --limit 2
@@ -66,6 +71,7 @@ bun run cli -- get --file fixtures/sample.csv --row 0 --column name
 bun run cli -- set --file fixtures/sample.csv --row 0 --column name --value "Alice"
 bun run cli -- add-row --file fixtures/sample.csv --values '{"name":"Dan","email":"dan@example.com","city":"NYC"}'
 bun run cli -- delete-row --file fixtures/sample.csv --row 1
+bun run cli -- save --file fixtures/sample.csv
 ```
 
 ### Agent workflow
@@ -78,6 +84,7 @@ bun run build
 # Agent creates a CSV, opens it in csv007, then revises
 bun run cli -- open --file ./output.csv
 bun run cli -- set --file ./output.csv --row 0 --column status --value done
+bun run cli -- save --file ./output.csv
 ```
 
 If the app is not running, `open` launches `csv007.app` automatically. Default path: `build/dev-macos-arm64/csv007-dev.app`. Override with `~/.csv007/config.json`:
@@ -96,7 +103,7 @@ bun start          # build + launch GUI
 bun run dev:hmr    # launch with Vite HMR on :5173
 ```
 
-Open a CSV, click cells to edit — changes save to disk immediately.
+Open a CSV, click cells to edit — use **File → Save** (⌘S) to write changes to disk. Unsaved changes are marked with • in the title bar; you'll be prompted on close.
 
 ## Status
 

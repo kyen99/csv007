@@ -58,6 +58,7 @@ export async function loadCsvFile(
 			header: true,
 			columns,
 			rows: result.data,
+			dirty: false,
 		};
 	}
 
@@ -79,5 +80,6 @@ export async function loadCsvFile(
 		header: false,
 		columns,
 		rows,
+		dirty: false,
 	};
 }

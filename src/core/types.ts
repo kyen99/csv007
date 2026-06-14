@@ -8,6 +8,7 @@ export type CsvDocument = {
 	header: boolean;
 	columns: string[];
 	rows: Record<string, string>[];
+	dirty: boolean;
 };
 
 export type LoadCsvOptions = {
