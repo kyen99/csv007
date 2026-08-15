@@ -3,6 +3,7 @@ import { isBufferUpdateCommand, runCommand } from "../cli/commands";
 import type { CsvDocument } from "../core";
 import { registerSession, unregisterSession } from "../core/sessions";
 import type { LoadedCsv, OpenFileStatus, RpcResult } from "../shared/types";
+import { docSnapshot } from "./document";
 
 type NotifyDocumentUpdated = (doc: LoadedCsv) => void;
 type OpenFileByPath = (filePath: string) => Promise<RpcResult<LoadedCsv>>;
@@ -20,16 +21,6 @@ export function configureAttachServer(deps: {
 	getCurrentDoc = deps.getCurrentDoc;
 	notifyDocumentUpdated = deps.notifyDocumentUpdated;
 	openFileByPath = deps.openFileByPath;
-}
-
-function docSnapshot(doc: CsvDocument): LoadedCsv {
-	return {
-		file: doc.filePath,
-		columns: doc.columns,
-		rowCount: doc.rows.length,
-		rows: doc.rows,
-		dirty: doc.dirty,
-	};
 }
 
 function docStatus(doc: CsvDocument): OpenFileStatus {

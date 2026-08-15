@@ -24,9 +24,13 @@ export function setCell(
 
 export async function saveCsvFile(doc: CsvDocument): Promise<void> {
 	const csv = doc.header
-		? Papa.unparse(doc.rows, { columns: doc.columns })
+		? Papa.unparse(doc.rows, {
+				columns: doc.columns,
+				delimiter: doc.delimiter,
+			})
 		: Papa.unparse(
 				doc.rows.map((row) => doc.columns.map((column) => row[column] ?? "")),
+				{ delimiter: doc.delimiter },
 			);
 
 	await Bun.write(doc.filePath, csv);

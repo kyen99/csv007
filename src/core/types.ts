@@ -9,6 +9,7 @@ export type CsvDocument = {
 	columns: string[];
 	rows: Record<string, string>[];
 	dirty: boolean;
+	delimiter: string;
 };
 
 export type LoadCsvOptions = {

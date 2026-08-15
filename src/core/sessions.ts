@@ -51,7 +51,38 @@ export async function lookupSession(
 	filePath: string,
 ): Promise<SessionEntry | null> {
 	const registry = await readRegistry();
-	return registry[normalizeFilePath(filePath)] ?? null;
+	const entry = registry[normalizeFilePath(filePath)];
+	if (!entry) {
+		return null;
+	}
+	try {
+		process.kill(entry.pid, 0);
+		return entry;
+	} catch {
+		return null;
+	}
+}
+
+export async function waitForSession(
+	filePath: string,
+	timeoutMs: number,
+): Promise<SessionEntry | null> {
+	const deadline = Date.now() + timeoutMs;
+	const key = normalizeFilePath(filePath);
+	while (Date.now() < deadline) {
+		const registry = await readRegistry();
+		const entry = registry[key];
+		if (entry) {
+			try {
+				process.kill(entry.pid, 0);
+				return entry;
+			} catch {
+				// stale entry
+			}
+		}
+		await Bun.sleep(250);
+	}
+	return null;
 }
 
 export async function clearSessionsForPid(pid: number): Promise<void> {

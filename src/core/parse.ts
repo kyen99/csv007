@@ -13,6 +13,27 @@ function colName(index: number): string {
 	return `col${index}`;
 }
 
+function stripBom(text: string): string {
+	return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+}
+
+const DELIMITER_CANDIDATES = [",", ";", "\t", "|"];
+
+function detectDelimiter(headerLine: string): string {
+	let best = ",";
+	let bestCount = 0;
+
+	for (const delimiter of DELIMITER_CANDIDATES) {
+		const count = headerLine.split(delimiter).length - 1;
+		if (count > bestCount) {
+			bestCount = count;
+			best = delimiter;
+		}
+	}
+
+	return best;
+}
+
 function rowsFromArrays(data: string[][]): Record<string, string>[] {
 	const width = data.reduce((max, row) => Math.max(max, row.length), 0);
 	const columns = Array.from({ length: width }, (_, i) => colName(i));
@@ -37,13 +58,16 @@ export async function loadCsvFile(
 		throw new CsvParseError(`File not found: ${filePath}`);
 	}
 
-	const text = await file.text();
+	const text = stripBom(await file.text());
 	const resolvedPath = path.resolve(filePath);
+	const firstLine = text.split(/\r?\n/, 1)[0] ?? "";
+	const delimiter = detectDelimiter(firstLine);
 
 	if (header) {
 		const result = Papa.parse<Record<string, string>>(text, {
 			header: true,
 			skipEmptyLines: true,
+			delimiter,
 		});
 
 		if (result.errors.length > 0) {
@@ -59,12 +83,14 @@ export async function loadCsvFile(
 			columns,
 			rows: result.data,
 			dirty: false,
+			delimiter,
 		};
 	}
 
 	const result = Papa.parse<string[]>(text, {
 		header: false,
 		skipEmptyLines: true,
+		delimiter,
 	});
 
 	if (result.errors.length > 0) {
@@ -81,5 +107,6 @@ export async function loadCsvFile(
 		columns,
 		rows,
 		dirty: false,
+		delimiter,
 	};
 }

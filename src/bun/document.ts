@@ -3,13 +3,25 @@ import { Utils } from "electrobun/bun";
 import { type CsvDocument, saveCsvFile } from "../core";
 import type { LoadedCsv } from "../shared/types";
 
+/** Max rows sent to the webview — full data stays in the Bun process. */
+const MAX_GUI_ROWS = 1_000;
+const MAX_GUI_CELLS = 25_000;
+
+function guiRowLimit(columnCount: number): number {
+	const cols = Math.max(columnCount, 1);
+	return Math.min(MAX_GUI_ROWS, Math.floor(MAX_GUI_CELLS / cols));
+}
+
 export function docSnapshot(doc: CsvDocument): LoadedCsv {
+	const limit = guiRowLimit(doc.columns.length);
+	const truncated = doc.rows.length > limit;
 	return {
 		file: doc.filePath,
 		columns: doc.columns,
 		rowCount: doc.rows.length,
-		rows: doc.rows,
+		rows: truncated ? doc.rows.slice(0, limit) : doc.rows,
 		dirty: doc.dirty,
+		truncated,
 	};
 }
 

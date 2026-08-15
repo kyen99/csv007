@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
-	Table,
 	TableBody,
 	TableCell,
 	TableHead,
@@ -16,6 +15,8 @@ type CsvGridProps = {
 	dirty: boolean;
 	columns: string[];
 	rows: Record<string, string>[];
+	rowCount?: number;
+	truncated?: boolean;
 	onRowsChange: (rows: Record<string, string>[]) => void;
 	onDirtyChange?: (dirty: boolean) => void;
 };
@@ -30,12 +31,26 @@ export function CsvGrid({
 	dirty,
 	columns,
 	rows,
+	rowCount,
+	truncated,
 	onRowsChange,
 	onDirtyChange,
 }: CsvGridProps) {
 	const [activeCell, setActiveCell] = useState<ActiveCell | null>(null);
 	const [draftValue, setDraftValue] = useState("");
 	const inputRef = useRef<HTMLInputElement>(null);
+	const rowKeysRef = useRef<string[]>([]);
+	const rowKeyScopeRef = useRef("");
+
+	const rowKeyScope = `${file}:${rows.length}`;
+	if (
+		rowKeyScopeRef.current !== rowKeyScope ||
+		rowKeysRef.current.length !== rows.length
+	) {
+		rowKeyScopeRef.current = rowKeyScope;
+		rowKeysRef.current = rows.map(() => crypto.randomUUID());
+	}
+	const rowKeys = rowKeysRef.current;
 
 	useEffect(() => {
 		if (activeCell) {
@@ -74,13 +89,25 @@ export function CsvGrid({
 				{dirty ? "• " : ""}
 				{file}
 			</div>
-			<div className="min-h-0 flex-1 overflow-auto p-4">
-				<Table className="table-fixed">
+			{truncated ? (
+				<div className="border-b bg-muted/40 px-4 py-2 text-sm text-muted-foreground">
+					Showing first {rows.length.toLocaleString()} of{" "}
+					{(rowCount ?? rows.length).toLocaleString()} rows. Use the CLI for the
+					full file.
+				</div>
+			) : null}
+			<div className="min-h-0 flex-1 overflow-auto px-4 pb-4">
+				<table className="w-max min-w-full table-auto caption-bottom text-sm">
 					<TableHeader>
 						<TableRow>
-							<TableHead className="w-12">#</TableHead>
+							<TableHead className="sticky top-0 left-0 z-30 w-12 border-b bg-background">
+								#
+							</TableHead>
 							{columns.map((column) => (
-								<TableHead key={column} className="max-w-0 truncate">
+								<TableHead
+									key={column}
+									className="sticky top-0 z-20 min-w-32 max-w-xs whitespace-nowrap border-b bg-background"
+								>
 									{column}
 								</TableHead>
 							))}
@@ -88,8 +115,8 @@ export function CsvGrid({
 					</TableHeader>
 					<TableBody>
 						{rows.map((row, rowIndex) => (
-							<TableRow key={JSON.stringify(row)}>
-								<TableCell className="px-2 text-muted-foreground">
+							<TableRow key={rowKeys[rowIndex]}>
+								<TableCell className="sticky left-0 z-10 bg-background px-2 text-muted-foreground">
 									{rowIndex + 1}
 								</TableCell>
 								{columns.map((column) => {
@@ -99,7 +126,7 @@ export function CsvGrid({
 									const value = row[column] ?? "";
 
 									return (
-										<TableCell key={column} className="max-w-0 p-0">
+										<TableCell key={column} className="min-w-32 max-w-xs p-0">
 											<div className="relative h-9">
 												<button
 													type="button"
@@ -140,7 +167,7 @@ export function CsvGrid({
 							</TableRow>
 						))}
 					</TableBody>
-				</Table>
+				</table>
 			</div>
 		</div>
 	);

@@ -1,11 +1,13 @@
 import { spawn } from "node:child_process";
 import { access } from "node:fs/promises";
+import path from "node:path";
 import {
 	lookupApp,
 	readConfig,
 	resolveDefaultAppPath,
 	waitForApp,
 } from "../core/app-registry";
+import { waitForSession } from "../core/sessions";
 import type { RpcResult } from "../shared/types";
 import type { ErrorCode } from "./output";
 
@@ -30,9 +32,9 @@ async function postOpen(
 	return (await response.json()) as RpcResult<unknown>;
 }
 
-async function spawnApp(appPath: string): Promise<void> {
+async function launchApp(appPath: string, filePath: string): Promise<void> {
 	await new Promise<void>((resolve, reject) => {
-		const child = spawn("open", ["-a", appPath], {
+		const child = spawn("open", ["-a", appPath, filePath], {
 			detached: true,
 			stdio: "ignore",
 		});
@@ -47,39 +49,48 @@ async function spawnApp(appPath: string): Promise<void> {
 export async function runOpenCommand(
 	filePath: string,
 ): Promise<RpcResult<unknown>> {
+	const resolvedPath = path.resolve(filePath);
+
 	try {
-		await access(filePath);
+		await access(resolvedPath);
 	} catch {
-		return rpcError("FILE_NOT_FOUND", `File not found: ${filePath}`);
+		return rpcError("FILE_NOT_FOUND", `File not found: ${resolvedPath}`);
 	}
 
 	let app = await lookupApp();
-	if (!app) {
-		const config = await readConfig();
-		const appPath = config.appPath ?? (await resolveDefaultAppPath());
-		if (!appPath) {
-			return rpcError(
-				"APP_NOT_FOUND",
-				"csv007.app not found. Build with `bun run build` or set appPath in ~/.csv007/config.json",
-			);
-		}
-
-		try {
-			await spawnApp(appPath);
-		} catch (error) {
-			const message =
-				error instanceof Error ? error.message : "Failed to launch csv007.app";
-			return rpcError("SPAWN_FAILED", message);
-		}
-
-		app = await waitForApp(60_000);
-		if (!app) {
-			return rpcError(
-				"SPAWN_FAILED",
-				"csv007.app did not register within 60 seconds",
-			);
-		}
+	if (app) {
+		return postOpen(app.port, resolvedPath);
 	}
 
-	return postOpen(app.port, filePath);
+	const config = await readConfig();
+	const appPath = config.appPath ?? (await resolveDefaultAppPath());
+	if (!appPath) {
+		return rpcError(
+			"APP_NOT_FOUND",
+			"csv007.app not found. Build with `bun run build` or set appPath in ~/.csv007/config.json",
+		);
+	}
+
+	try {
+		await launchApp(appPath, resolvedPath);
+	} catch (error) {
+		const message =
+			error instanceof Error ? error.message : "Failed to launch csv007.app";
+		return rpcError("SPAWN_FAILED", message);
+	}
+
+	app = await waitForApp(15_000);
+	if (app) {
+		return postOpen(app.port, resolvedPath);
+	}
+
+	const session = await waitForSession(resolvedPath, 10_000);
+	if (session) {
+		return postOpen(session.port, resolvedPath);
+	}
+
+	return rpcError(
+		"SPAWN_FAILED",
+		"csv007 did not open the file within 25 seconds",
+	);
 }

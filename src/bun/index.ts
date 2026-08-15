@@ -1,3 +1,5 @@
+// biome-ignore assist/source/organizeImports: the bootstrap must run before Electrobun initializes.
+import { registerOpenUrlHandler } from "./open-url-bootstrap";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Electrobun, {
@@ -29,7 +31,6 @@ import {
 	promptUnsavedChanges,
 	saveDocument,
 } from "./document";
-
 import {
 	setupApplicationMenu,
 	showError,
@@ -108,19 +109,19 @@ function getWebviewRpc() {
 }
 
 function notifyGuiDocumentOpened(doc: LoadedCsv) {
-	const webviewRpc = getWebviewRpc();
-	if (webviewRpc) {
-		webviewRpc.send.documentOpened(doc);
-		pendingGuiDocument = null;
+	pendingGuiDocument = doc;
+	tryNotifyGuiDocumentOpened();
+}
+
+function tryNotifyGuiDocumentOpened() {
+	if (!pendingGuiDocument) {
 		return;
 	}
-	pendingGuiDocument = doc;
+	getWebviewRpc()?.send.documentOpened(pendingGuiDocument);
 }
 
 function flushPendingGuiDocument() {
-	if (pendingGuiDocument) {
-		notifyGuiDocumentOpened(pendingGuiDocument);
-	}
+	tryNotifyGuiDocumentOpened();
 }
 
 function notifyGuiDocumentClosed() {
@@ -260,10 +261,11 @@ async function openFileByPath(filePath: string): Promise<RpcResult<LoadedCsv>> {
 	try {
 		const doc = await loadCsvFile(filePath);
 		await setOpenDocument(doc);
+		await registerApp({ port: attachPort, pid: process.pid });
 		const snapshot = docSnapshot(doc);
 		notifyGuiDocumentOpened(snapshot);
-		for (const delay of [0, 100, 500, 1000]) {
-			setTimeout(flushPendingGuiDocument, delay);
+		for (const delay of [0, 100, 250, 500, 1000, 2000, 5000]) {
+			setTimeout(tryNotifyGuiDocumentOpened, delay);
 		}
 		return { ok: true, data: snapshot };
 	} catch (error) {
@@ -272,8 +274,10 @@ async function openFileByPath(filePath: string): Promise<RpcResult<LoadedCsv>> {
 }
 
 async function getMainViewUrl(): Promise<string> {
-	const channel = await Updater.localInfo.channel();
-	if (channel === "dev") {
+	// Only use Vite HMR when explicitly enabled (dev:hmr). Installed dev builds
+	// must not auto-detect port 5173 — another Vite server breaks RPC.
+	// biome-ignore lint/complexity/useLiteralKeys: TypeScript 7 removed ProcessEnv dot-property access.
+	if (process.env["CSV007_HMR"] === "1") {
 		try {
 			await fetch(DEV_SERVER_URL, { method: "HEAD" });
 			console.log(`HMR enabled: Using Vite dev server at ${DEV_SERVER_URL}`);
@@ -287,7 +291,16 @@ async function getMainViewUrl(): Promise<string> {
 	return "views://mainview/index.html";
 }
 
-Electrobun.events.on("open-url", async (e) => {
+const attachPort = startAttachServer();
+
+configureAttachServer({
+	getCurrentDoc: () => currentDoc,
+	notifyDocumentUpdated: notifyGuiDocumentUpdated,
+	openFileByPath,
+});
+
+registerOpenUrlHandler(Electrobun.events, async (event) => {
+	const e = event as { data: { url: string } };
 	const filePath = pathFromOpenUrl(e.data.url);
 	if (!filePath) {
 		return;
@@ -298,15 +311,8 @@ Electrobun.events.on("open-url", async (e) => {
 	}
 });
 
-const attachPort = startAttachServer();
-
-configureAttachServer({
-	getCurrentDoc: () => currentDoc,
-	notifyDocumentUpdated: notifyGuiDocumentUpdated,
-	openFileByPath,
-});
-
 const rpc = BrowserView.defineRPC<CsvRpcType>({
+	maxRequestTime: 120_000,
 	handlers: {
 		requests: {
 			openFileDialog: async () => {
@@ -328,9 +334,12 @@ const rpc = BrowserView.defineRPC<CsvRpcType>({
 				try {
 					const doc = await loadCsvFile(file);
 					await setOpenDocument(doc);
+					await registerApp({ port: attachPort, pid: process.pid });
+					const snapshot = docSnapshot(doc);
+					notifyGuiDocumentOpened(snapshot);
 					return {
 						ok: true,
-						data: docSnapshot(doc),
+						data: snapshot,
 					};
 				} catch (error) {
 					return mapCoreError(error);
@@ -498,6 +507,10 @@ mainWindow = new BrowserWindow({
 		y: 200,
 	},
 	rpc,
+});
+
+mainWindow.webview.on("dom-ready", () => {
+	flushPendingGuiDocument();
 });
 
 flushPendingGuiDocument();

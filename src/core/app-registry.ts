@@ -28,8 +28,13 @@ export async function registerApp(entry: AppEntry): Promise<void> {
 	await writeFile(APP_FILE, `${JSON.stringify(entry, null, 2)}\n`);
 }
 
-export async function clearApp(): Promise<void> {
+export async function clearApp(quittingPid = process.pid): Promise<void> {
 	try {
+		const text = await readFile(APP_FILE, "utf8");
+		const entry = JSON.parse(text) as AppEntry;
+		if (entry?.pid && entry.pid !== quittingPid) {
+			return;
+		}
 		await writeFile(APP_FILE, "{}\n");
 	} catch {
 		// ignore
@@ -94,6 +99,7 @@ export async function resolveDefaultAppPath(): Promise<string | null> {
 	}
 
 	const candidates = [
+		path.join(homedir(), "Applications", "csv007.app"),
 		path.resolve(process.cwd(), "build/dev-macos-arm64/csv007-dev.app"),
 		path.resolve(import.meta.dir, "../../build/dev-macos-arm64/csv007-dev.app"),
 	];

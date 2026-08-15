@@ -19,6 +19,7 @@ export default function App() {
 	useEffect(() => {
 		void getOpenDocument().then((result) => {
 			if (result.ok && result.data) {
+				setView("csv");
 				setDocument(result.data);
 			}
 		});
@@ -29,6 +30,7 @@ export default function App() {
 			);
 		});
 		const unsubOpened = onDocumentOpened((opened) => {
+			setView("csv");
 			setDocument(opened);
 		});
 		const unsubClosed = onDocumentClosed(() => {
@@ -45,6 +47,23 @@ export default function App() {
 			unsubSettings();
 		};
 	}, []);
+
+	useEffect(() => {
+		if (document) {
+			return;
+		}
+
+		const poll = window.setInterval(() => {
+			void getOpenDocument().then((result) => {
+				if (result.ok && result.data) {
+					setView("csv");
+					setDocument(result.data);
+				}
+			});
+		}, 1000);
+
+		return () => window.clearInterval(poll);
+	}, [document]);
 
 	async function handleOpen() {
 		try {
@@ -87,6 +106,8 @@ export default function App() {
 			dirty={document.dirty}
 			columns={document.columns}
 			rows={document.rows}
+			rowCount={document.rowCount}
+			truncated={document.truncated}
 			onRowsChange={(rows) =>
 				setDocument((current: LoadedCsv | null) =>
 					current ? { ...current, rows } : current,

@@ -19,6 +19,7 @@ export type LoadedCsv = {
 	rowCount: number;
 	rows: Record<string, string>[];
 	dirty: boolean;
+	truncated?: boolean;
 };
 
 export type SetCellResult = {
